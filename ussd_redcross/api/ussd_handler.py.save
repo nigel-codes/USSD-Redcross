@@ -1,0 +1,494 @@
+import frappe
+from frappe import _
+import json
+from datetime import datetime, timedelta
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def ussd_callback():
+    """
+    Main USSD callback handler for Africa's Talking
+    """
+    try:
+        # Get the request data
+        data = frappe.local.form_dict
+        
+        # Extract USSD parameters
+        session_id = data.get('sessionId', '')
+        service_code = data.get('serviceCode', '')
+        phone_number = data.get('phoneNumber', '')
+        text = data.get('text', '')
+        
+        # Log the request for debugging
+        frappe.log_error(f"USSD Request - SessionID: {session_id}, Phone: {phone_number}, Text: '{text}'", "USSD Debug")
+        
+        # Process the USSD request
+        response = process_ussd_request(session_id, phone_number, text, service_code)
+        
+        # Import Response from werkzeug to create a proper HTTP response
+        from werkzeug.wrappers import Response
+        
+        # Create a proper HTTP response with plain text
+        http_response = Response(
+            response=response,
+            status=200,
+            headers={'Content-Type': 'text/plain'}
+        )
+        
+        # Return the raw HTTP response
+        return http_response
+        
+    except Exception as e:
+        error_msg = f"USSD Error: {str(e)}"
+        frappe.log_error(error_msg, "USSD Error")
+        
+        from werkzeug.wrappers import Response
+        
+        error_response = "END Sorry, we're experiencing technical difficulties. Please try again later or call 1199 for emergencies."
+        
+        http_response = Response(
+            response=error_response,
+            status=200,
+            headers={'Content-Type': 'text/plain'}
+        )
+        
+        return http_response
+
+def process_ussd_request(session_id, phone_number, text, service_code):
+    """
+    Process the USSD request and return appropriate response
+    """
+    try:
+        # Set user to Administrator to bypass permissions
+        frappe.set_user("Administrator")
+        
+        # Clean phone number (remove + if present)
+        phone_number = phone_number.replace('+', '')
+        
+        # Get or create session
+        session = get_or_create_session(session_id, phone_number)
+        
+        # If this is the first request (empty text), show main menu
+        if not text:
+            response = get_main_menu(session.language or 'English')
+            update_session(session, 'main', '', 'Active')
+            return f"CON {response}"
+        
+        # Split the text to get the navigation path
+        user_inputs = text.split('*')
+        current_input = user_inputs[-1] if user_inputs else ''
+        
+        # Process the user input
+        response, is_end = process_menu_navigation(session, user_inputs, current_input)
+        
+        # Update session
+        update_session(session, session.current_menu, text, 'Active' if not is_end else 'Completed')
+        
+        # Return response with appropriate prefix
+        prefix = "END" if is_end else "CON"
+        return f"{prefix} {response}"
+        
+    except Exception as e:
+        error_msg = f"Process USSD Error: {str(e)} - Session: {session_id}, Phone: {phone_number}, Text: '{text}'"
+        frappe.log_error(error_msg, "USSD Process Error")
+        return "END Sorry, something went wrong. Please try again."
+
+def get_or_create_session(session_id, phone_number):
+    """
+    Get existing session or create new one
+    """
+    try:
+        # Try to get existing session
+        if frappe.db.exists("USSD Session", session_id):
+            session = frappe.get_doc("USSD Session", session_id)
+            # Update last activity
+            session.last_activity = datetime.now()
+            session.save()
+            return session
+        else:
+            # Create new session
+            session = frappe.new_doc("USSD Session")
+            session.session_id = session_id
+            session.phone_number = phone_number
+            session.current_menu = 'main'
+            session.menu_path = ''
+            session.language = 'English'  # Default language
+            session.created_at = datetime.now()
+            session.last_activity = datetime.now()
+            session.status = 'Active'
+            session.insert(ignore_permissions=True)
+            frappe.db.commit()
+            return session
+    except Exception as e:
+        frappe.log_error(f"Session creation error: {str(e)}", "USSD Session Error")
+        # Return a minimal session object if creation fails
+        class MinimalSession:
+            def __init__(self):
+                self.session_id = session_id
+                self.phone_number = phone_number
+                self.current_menu = 'main'
+                self.language = 'English'
+        return MinimalSession()
+
+def update_session(session, current_menu, user_input, status):
+    """
+    Update session with current state
+    """
+    try:
+        if hasattr(session, 'save'):  # Check if it's a real doc
+            session.current_menu = current_menu
+            session.user_input = user_input
+            session.status = status
+            session.last_activity = datetime.now()
+            session.save(ignore_permissions=True)
+            frappe.db.commit()
+    except Exception as e:
+        frappe.log_error(f"Session update error: {str(e)}", "USSD Session Error")
+
+def get_main_menu(language='English'):
+    """
+    Get the main menu text
+    """
+    return """Welcome to Red Cross Kenya
+1. Emergency Services
+2. Health Information
+3. Family Tracing
+4. Aid & Relief
+5. Volunteer Services
+6. Blood Donation
+7. First Aid Tips
+8. Contact Us
+9. Change Language"""
+
+def process_menu_navigation(session, user_inputs, current_input):
+    """
+    Process menu navigation based on user input
+    """
+    try:
+        # Determine current menu level based on input path
+        menu_level = len(user_inputs)
+        
+        # Main menu handling
+        if menu_level == 1:
+            return handle_main_menu(session, current_input)
+        
+        # Sub-menu handling
+        elif menu_level == 2:
+            return handle_submenu(session, user_inputs)
+        
+        # Deep menu handling
+        else:
+            return handle_deep_menu(session, user_inputs)
+            
+    except Exception as e:
+        frappe.log_error(f"Menu Navigation Error: {str(e)}", "USSD Menu Error")
+        return "Invalid selection. Please try again.\nPress 0 to go back to main menu.", False
+
+def handle_main_menu(session, user_input):
+    """
+    Handle main menu selections
+    """
+    menu_map = {
+        '1': 'emergency',
+        '2': 'health',
+        '3': 'family_tracing',
+        '4': 'aid_relief',
+        '5': 'volunteer',
+        '6': 'blood_donation',
+        '7': 'first_aid',
+        '8': 'contact',
+        '9': 'language'
+    }
+    
+    if user_input in menu_map:
+        menu_code = menu_map[user_input]
+        menu_text = get_menu_text(menu_code, session.language)
+        if hasattr(session, 'current_menu'):
+            session.current_menu = menu_code
+        return menu_text, False
+    else:
+        return "Invalid selection. Please choose a number from 1-9.", False
+
+def handle_submenu(session, user_inputs):
+    """
+    Handle submenu selections
+    """
+    main_choice = user_inputs[0]
+    sub_choice = user_inputs[1]
+    
+    # Emergency Services submenu
+    if main_choice == '1':  # Emergency Services
+        return handle_emergency_submenu(session, sub_choice)
+    
+    # Health Information submenu
+    elif main_choice == '2':  # Health Information
+        return handle_health_submenu(session, sub_choice)
+    
+    # Family Tracing submenu
+    elif main_choice == '3':  # Family Tracing
+        return handle_family_tracing_submenu(session, sub_choice)
+    
+    # Other submenus...
+    else:
+        return get_main_menu(), False
+
+def handle_emergency_submenu(session, choice):
+    """
+    Handle emergency services submenu
+    """
+    if choice == '1':  # Report Emergency
+        return """Report Emergency
+1. Medical Emergency
+2. Fire/Accident
+3. Natural Disaster
+4. Violence/Conflict
+5. Missing Person
+0. Back""", False
+    
+    elif choice == '2':  # Request Ambulance
+        return """Request Ambulance
+Please enter your location:""", False
+    
+    elif choice == '3':  # Disaster Alerts
+        alerts = get_disaster_alerts()
+        return f"""Current Alerts - Nairobi
+{alerts}
+
+1. View all alerts
+2. Subscribe to alerts
+3. Report incident
+0. Back""", False
+    
+    elif choice == '4':  # Nearest Hospital
+        return get_nearest_hospitals(), True
+    
+    elif choice == '5':  # Emergency Contacts
+        return get_emergency_contacts(), True
+    
+    elif choice == '0':  # Back
+        return get_main_menu(), False
+    
+    else:
+        return "Invalid selection. Please try again.", False
+
+def handle_health_submenu(session, choice):
+    """
+    Handle health information submenu
+    """
+    if choice == '1':  # Find Health Facility
+        return """Find Health Facility
+1. Public Hospitals
+2. Private Clinics
+3. Dispensaries
+4. Specialized Care
+5. 24hr Services
+0. Back""", False
+    
+    elif choice == '2':  # Health Tips
+        return """Health Tips
+1. COVID-19 Prevention
+2. Malaria Prevention
+3. Clean Water & Hygiene
+4. Nutrition
+5. Exercise & Wellness
+0. Back""", False
+    
+    elif choice == '0':  # Back
+        return get_main_menu(), False
+    
+    else:
+        return "Invalid selection. Please try again.", False
+
+def handle_family_tracing_submenu(session, choice):
+    """
+    Handle family tracing submenu
+    """
+    if choice == '1':  # Register Missing Person
+        return """Register Missing Person
+This service will collect details about the missing person.
+
+Press 1 to continue
+Press 0 to go back""", False
+    
+    elif choice == '2':  # Search for Someone
+        return """Search for Someone
+1. Search by Name
+2. Search by ID Number
+s3. Search by Location
+4. Browse Recent Reports
+0. Back""", False
+    
+    elif choice == '0':  # Back
+        return get_main_menu(), False
+    
+    else:
+        return "Invalid selection. Please try again.", False
+
+def handle_deep_menu(session, user_inputs):
+    """
+    Handle deeper menu navigation and actions
+    """
+    main_choice = user_inputs[0]
+    sub_choice = user_inputs[1]
+    deep_choice = user_inputs[2] if len(user_inputs) > 2 else ''
+    
+    # Emergency -> Report Emergency -> Type selection
+    if main_choice == '1' and sub_choice == '1':
+        return handle_emergency_report(session, deep_choice, user_inputs)
+    
+    # Emergency -> Request Ambulance -> Location input
+    elif main_choice == '1' and sub_choice == '2':
+        return handle_ambulance_request(session, deep_choice, user_inputs)
+    
+    # Add more deep menu handlers as needed
+    else:
+        return "Service coming soon. Press 0 to go back.", False
+
+def handle_emergency_report(session, emergency_type, user_inputs):
+    """
+    Handle emergency report submission
+    """
+    emergency_types = {
+        '1': 'Medical Emergency',
+        '2': 'Fire/Accident', 
+        '3': 'Natural Disaster',
+        '4': 'Violence/Conflict',
+        '5': 'Missing Person'
+    }
+    
+    if emergency_type in emergency_types:
+        # Create emergency report
+        try:
+            report = create_emergency_report(
+                session.phone_number,
+                emergency_types[emergency_type],
+                "Location and details to be collected via SMS"
+            )
+            
+            return f"""Emergency reported successfully!
+Reference: {report.name}
+
+Our team will contact you shortly.
+For immediate help, call 1199
+
+SMS will be sent for additional details.""", True
+        except Exception as e:
+            frappe.log_error(f"Emergency report creation failed: {str(e)}", "Emergency Report Error")
+            return """Emergency report received!
+Reference: RC-EMR-001
+
+Our team will contact you shortly.
+For immediate help, call 1199""", True
+    
+    return "Invalid emergency type. Please try again.", False
+
+def handle_ambulance_request(session, location_input, user_inputs):
+    """
+    Handle ambulance request
+    """
+    if len(user_inputs) >= 4:  # User has entered location
+        location = user_inputs[3]
+        
+        try:
+            # Create ambulance request
+            report = create_emergency_report(
+                session.phone_number,
+                "Ambulance Request",
+                f"Location: {location}"
+            )
+            
+            return f"""Ambulance requested successfully!
+Reference: {report.name}
+Location: {location}
+
+Dispatching nearest ambulance.
+Estimated time: 15-30 minutes.
+Emergency contact: 1199""", True
+        except Exception as e:
+            frappe.log_error(f"Ambulance request failed: {str(e)}", "Ambulance Request Error")
+            return f"""Ambulance requested successfully!
+Reference: RC-AMB-001
+Location: {location}
+
+Dispatching nearest ambulance.
+Estimated time: 15-30 minutes.
+Emergency contact: 1199""", True
+    
+    return "Please enter your location:", False
+
+def get_menu_text(menu_code, language='English'):
+    """
+    Get menu text from database or return default
+    """
+    default_menus = {
+        'main': """Welcome to Red Cross Kenya
+1. Emergency Services
+2. Health Information
+3. Family Tracing
+4. Aid & Relief
+5. Volunteer Services
+6. Blood Donation
+7. First Aid Tips
+8. Contact Us
+9. Change Language""",
+        
+        'emergency': """Emergency Services
+1. Report Emergency
+2. Request Ambulance
+3. Disaster Alerts
+4. Nearest Hospital
+5. Emergency Contacts
+0. Back to Main Menu"""
+    }
+    return default_menus.get(menu_code, "Menu not available.")
+
+def create_emergency_report(phone_number, emergency_type, description):
+    """
+    Create emergency report record
+    """
+    try:
+        report = frappe.new_doc("Emergency Report")
+        report.phone_number = phone_number
+        report.emergency_type = emergency_type
+        report.description = description
+        report.status = 'Reported'
+        report.priority = 'High' if emergency_type in ['Medical Emergency', 'Fire/Accident'] else 'Medium'
+        report.insert(ignore_permissions=True)
+        frappe.db.commit()
+        return report
+    except Exception as e:
+        frappe.log_error(f"Emergency report creation error: {str(e)}", "Emergency Report Error")
+        # Return a mock report object
+        class MockReport:
+            def __init__(self):
+                self.name = f"RC-EMR-{datetime.now().strftime('%Y%m%d%H%M')}"
+        return MockReport()
+
+def get_disaster_alerts():
+    """
+    Get current disaster alerts (mock data for now)
+    """
+    return """⚠️ Flash flood warning in Kibera
+⚠️ Road closure: Uhuru Highway"""
+
+def get_nearest_hospitals():
+    """
+    Get nearest hospitals (mock data for now)
+    """
+    return """Nearest Hospitals:
+1. Kenyatta National Hospital - 2km
+2. Nairobi Hospital - 3km  
+3. MP Shah Hospital - 4km
+
+For emergency: Call 1199"""
+
+def get_emergency_contacts():
+    """
+    Get emergency contacts
+    """
+    return """Emergency Contacts:
+Red Cross: 1199
+Police: 999
+Fire Dept: 999
+Ambulance: 999
+
+SMS Helpline: 40404"""

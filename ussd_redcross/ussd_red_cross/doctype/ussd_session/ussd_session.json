@@ -1,0 +1,119 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2025-10-01 14:00:32.662845",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "session_id",
+  "phone_number",
+  "service_code",
+  "user_input",
+  "language",
+  "current_menu",
+  "status",
+  "is_authenticated",
+  "volunteer_id",
+  "village_id",
+  "created_at",
+  "last_activity"
+ ],
+ "fields": [
+  {
+   "fieldname": "session_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Session ID",
+   "reqd": 1
+  },
+  {
+   "fieldname": "phone_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Phone Number",
+   "reqd": 1
+  },
+  {
+   "fieldname": "service_code",
+   "fieldtype": "Data",
+   "label": "Service Code"
+  },
+  {
+   "fieldname": "user_input",
+   "fieldtype": "Text",
+   "label": "User Input"
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Select",
+   "label": "Language",
+   "options": "English\nKiswahili"
+  },
+  {
+   "fieldname": "current_menu",
+   "fieldtype": "Link",
+   "label": "Current Menu",
+   "options": "USSD Menu"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nCompleted\nExpired"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_authenticated",
+   "fieldtype": "Check",
+   "label": "Is Authenticated"
+  },
+  {
+   "fieldname": "volunteer_id",
+   "fieldtype": "Data",
+   "label": "Volunteer ID"
+  },
+  {
+   "fieldname": "village_id",
+   "fieldtype": "Data",
+   "label": "Village ID"
+  },
+  {
+   "fieldname": "created_at",
+   "fieldtype": "Datetime",
+   "label": "Created At"
+  },
+  {
+   "fieldname": "last_activity",
+   "fieldtype": "Datetime",
+   "label": "Last Activity"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-10-01 14:43:39.441724",
+ "modified_by": "Administrator",
+ "module": "USSD Red Cross",
+ "name": "USSD Session",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "session_id"
+}

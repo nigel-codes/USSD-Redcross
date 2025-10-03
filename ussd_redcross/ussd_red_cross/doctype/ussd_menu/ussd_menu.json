@@ -1,0 +1,97 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:menu_code",
+ "creation": "2025-09-17 09:44:32.524103",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "menu_code",
+  "menu_title",
+  "menu_text",
+  "parent_menu",
+  "menu_order",
+  "menu_type",
+  "language",
+  "is_active"
+ ],
+ "fields": [
+  {
+   "fieldname": "menu_code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Menu Code",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "menu_title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Menu Title",
+   "reqd": 1
+  },
+  {
+   "fieldname": "menu_text",
+   "fieldtype": "Text",
+   "label": "Menu Text"
+  },
+  {
+   "fieldname": "parent_menu",
+   "fieldtype": "Link",
+   "label": "Parent Menu",
+   "options": "USSD Menu"
+  },
+  {
+   "fieldname": "menu_order",
+   "fieldtype": "Int",
+   "label": "Menu Order"
+  },
+  {
+   "fieldname": "menu_type",
+   "fieldtype": "Select",
+   "label": "Menu Type",
+   "options": "Menu\nInput\nAction\nInfo"
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Select",
+   "label": "Language",
+   "options": "English\nKiswahili"
+  },
+  {
+   "default": "1",
+   "fieldname": "is_active",
+   "fieldtype": "Check",
+   "label": "Is Active"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2025-09-26 03:38:13.977703",
+ "modified_by": "Administrator",
+ "module": "USSD Red Cross",
+ "name": "USSD Menu",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "menu_code"
+}

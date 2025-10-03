@@ -245,3 +245,7 @@ app_license = "mit"
 # 	"Logging DocType Name": 30  # days to retain logs
 # }
 
+# Website route for USSD webhook
+website_route_rules = [
+    {"from_route": "/api/method/ussd_redcross.api.ussd_handler.ussd_callback", "to_route": "ussd_redcross.api.ussd_handler.ussd_callback"},
+]
